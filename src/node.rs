@@ -1,19 +1,22 @@
+use std::collections::HashSet;
 use std::io::Write;
-use std::io::stderr;
 use std::io::stdin;
 use std::io::stdout;
 
 use anyhow::Result;
 use tracing::debug;
+
 use crate::message::Message;
 use crate::message::MessageBody;
 use crate::message::MessageContent;
+use crate::primitives::BroadcastMessage;
 use crate::primitives::MessageId;
 use crate::primitives::NodeId;
 
 pub(crate) struct Node {
     id: Option<NodeId>,
     node_ids: Vec<NodeId>,
+    broadcast_messages: HashSet<BroadcastMessage>,
 }
 
 impl Node {
@@ -21,6 +24,7 @@ impl Node {
         Self {
             id: None,
             node_ids: vec![],
+            broadcast_messages: HashSet::new(),
         }
     }
 
@@ -68,7 +72,7 @@ impl Node {
                         content: MessageContent::EchoOk {
                             echo,
                             in_reply_to: msg.body.msg_id,
-                        }
+                        },
                     },
                 };
                 Self::send_message(reply)?;
@@ -76,9 +80,58 @@ impl Node {
             MessageContent::EchoOk { .. } => {
                 // Nothing to do here.
             }
-            m => {
-                stderr().write_all(serde_json::to_string(&m)?.as_bytes())?;
-                unimplemented!()
+            MessageContent::Broadcast { message } => {
+                self.broadcast_messages.insert(message);
+                let reply = Message {
+                    // TODO remove clone
+                    src: self.id.clone().expect("NodeId unknown").into(),
+                    dest: msg.src.into(),
+                    body: MessageBody {
+                        msg_id: MessageId::new(),
+                        content: MessageContent::BroadcastOk {
+                            in_reply_to: msg.body.msg_id,
+                        },
+                    },
+                };
+                Self::send_message(reply)?;
+            }
+            MessageContent::BroadcastOk { .. } => {
+                // Nothing to do here.
+            }
+            MessageContent::Read => {
+                let reply = Message {
+                    // TODO remove clone
+                    src: self.id.clone().expect("NodeId unknown").into(),
+                    dest: msg.src.into(),
+                    body: MessageBody {
+                        msg_id: MessageId::new(),
+                        content: MessageContent::ReadOk {
+                            messages: self.broadcast_messages.clone().into_iter().collect(),
+                            in_reply_to: msg.body.msg_id,
+                        },
+                    },
+                };
+                Self::send_message(reply)?;
+            }
+            MessageContent::ReadOk { .. } => {
+                // Nothing to do here.
+            }
+            MessageContent::Topology { .. } => {
+                let reply = Message {
+                    // TODO remove clone
+                    src: self.id.clone().expect("NodeId unknown").into(),
+                    dest: msg.src.into(),
+                    body: MessageBody {
+                        msg_id: MessageId::new(),
+                        content: MessageContent::TopologyOk {
+                            in_reply_to: msg.body.msg_id,
+                        },
+                    },
+                };
+                Self::send_message(reply)?;
+            }
+            MessageContent::TopologyOk { .. } => {
+                // Nothing to do here.
             }
         };
         Ok(())
