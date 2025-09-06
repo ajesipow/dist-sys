@@ -15,8 +15,8 @@ pub(crate) struct UninitializedNode {}
 
 impl UninitializedNode {
     /// Create an initialized `Node`. Expects the next message to be an `init` message.  
-    pub(crate) fn initialize() -> Result<Node, InitializationError> {
-        let Message { src, dest, body } = read_message().map_err(|e| {
+    pub(crate) async fn initialize() -> Result<Node, InitializationError> {
+        let Message { src, dest, body } = read_message().await.map_err(|e| {
             InitializationError::with_source(InitializationErrorKind::ReadMessage, e)
         })?;
 
@@ -26,7 +26,7 @@ impl UninitializedNode {
             ));
         };
         let reply = Message::reply_init(dest.into(), src.into(), body.msg_id);
-        send_message(reply).map_err(|e| {
+        send_message(reply).await.map_err(|e| {
             InitializationError::with_source(InitializationErrorKind::SendMessage, e)
         })?;
         Ok(Node {
@@ -61,17 +61,19 @@ pub(crate) struct Node {
 
 impl Node {
     /// Runs a node until stopped.
-    pub(crate) fn run(&mut self) -> Result<(), RunError> {
+    pub(crate) async fn run(&mut self) -> Result<(), RunError> {
         loop {
-            let message =
-                read_message().map_err(|e| RunError::with_source(RunErrorKind::ReadMessage, e))?;
+            let message = read_message()
+                .await
+                .map_err(|e| RunError::with_source(RunErrorKind::ReadMessage, e))?;
             self.handle_message(message)
+                .await
                 .map_err(|e| RunError::with_source(RunErrorKind::HandleMessage, e))?;
         }
     }
 
     /// Handles a message and decides what to do with it.
-    fn handle_message(
+    async fn handle_message(
         &mut self,
         Message { src, dest, body }: Message,
     ) -> Result<(), HandleMessageError> {
@@ -83,14 +85,14 @@ impl Node {
             }
             MessageContent::Echo { echo } => {
                 let reply = Message::reply_echo(dest.into(), src.into(), body.msg_id, echo);
-                send_message(reply).map_err(|e| {
+                send_message(reply).await.map_err(|e| {
                     HandleMessageError::with_source(HandleMessageErrorKind::SendMessage, e)
                 })?;
             }
             MessageContent::Broadcast { message } => {
                 self.broadcast_messages.insert(message);
                 let reply = Message::reply_broadcast(dest.into(), src.into(), body.msg_id);
-                send_message(reply).map_err(|e| {
+                send_message(reply).await.map_err(|e| {
                     HandleMessageError::with_source(HandleMessageErrorKind::SendMessage, e)
                 })?;
             }
@@ -101,13 +103,13 @@ impl Node {
                     body.msg_id,
                     self.broadcast_messages.clone().into_iter().collect(),
                 );
-                send_message(reply).map_err(|e| {
+                send_message(reply).await.map_err(|e| {
                     HandleMessageError::with_source(HandleMessageErrorKind::SendMessage, e)
                 })?;
             }
             MessageContent::Topology { .. } => {
                 let reply = Message::reply_topology(dest.into(), src.into(), body.msg_id);
-                send_message(reply).map_err(|e| {
+                send_message(reply).await.map_err(|e| {
                     HandleMessageError::with_source(HandleMessageErrorKind::SendMessage, e)
                 })?;
             }

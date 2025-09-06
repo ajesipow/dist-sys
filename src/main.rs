@@ -30,8 +30,9 @@ fn setup_logging() -> WorkerGuard {
     guard
 }
 
-fn main() {
+#[tokio::main]
+async fn main() {
     let _guard = setup_logging();
-    let mut node = UninitializedNode::initialize().unwrap();
-    node.run().unwrap();
+    let mut node = UninitializedNode::initialize().await.unwrap();
+    node.run().await.unwrap();
 }
