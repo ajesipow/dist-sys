@@ -7,6 +7,7 @@ use tracing_subscriber::util::SubscriberInitExt;
 
 use crate::node::Node;
 
+mod generic_error;
 mod message;
 mod node;
 mod primitives;

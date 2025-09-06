@@ -3,9 +3,10 @@ use std::io::Write;
 use std::io::stdin;
 use std::io::stdout;
 
-use anyhow::Result;
+use thiserror::Error;
 use tracing::debug;
 
+use crate::generic_error::InternalError;
 use crate::message::Message;
 use crate::message::MessageBody;
 use crate::message::MessageContent;
@@ -13,6 +14,7 @@ use crate::primitives::BroadcastMessage;
 use crate::primitives::MessageId;
 use crate::primitives::NodeId;
 
+/// A `Node` in a distributed system
 pub(crate) struct Node {
     id: Option<NodeId>,
     node_ids: Vec<NodeId>,
@@ -20,6 +22,7 @@ pub(crate) struct Node {
 }
 
 impl Node {
+    /// Creates a new `Node`.
     pub(crate) fn new() -> Self {
         Self {
             id: None,
@@ -29,10 +32,12 @@ impl Node {
     }
 
     /// Runs a node until stopped.
-    pub(crate) fn run(&mut self) -> Result<()> {
+    pub(crate) fn run(&mut self) -> Result<(), RunError> {
         loop {
-            let message = Self::read_message()?;
-            self.handle_message(message)?;
+            let message = Self::read_message()
+                .map_err(|e| RunError::with_source(RunErrorKind::ReadMessage, e))?;
+            self.handle_message(message)
+                .map_err(|e| RunError::with_source(RunErrorKind::HandleMessage, e))?;
         }
     }
 
@@ -40,7 +45,7 @@ impl Node {
     fn handle_message(
         &mut self,
         msg: Message,
-    ) -> Result<()> {
+    ) -> Result<(), HandleMessageError> {
         match msg.body.content {
             MessageContent::Init { node_id, node_ids } => {
                 self.id = Some(node_id.clone());
@@ -57,7 +62,9 @@ impl Node {
                         },
                     },
                 };
-                Self::send_message(reply)?;
+                Self::send_message(reply).map_err(|e| {
+                    HandleMessageError::with_source(HandleMessageErrorKind::SendMessage, e)
+                })?;
             }
             MessageContent::InitOk { .. } => {
                 // Nothing to do here.
@@ -75,7 +82,9 @@ impl Node {
                         },
                     },
                 };
-                Self::send_message(reply)?;
+                Self::send_message(reply).map_err(|e| {
+                    HandleMessageError::with_source(HandleMessageErrorKind::SendMessage, e)
+                })?;
             }
             MessageContent::EchoOk { .. } => {
                 // Nothing to do here.
@@ -93,7 +102,9 @@ impl Node {
                         },
                     },
                 };
-                Self::send_message(reply)?;
+                Self::send_message(reply).map_err(|e| {
+                    HandleMessageError::with_source(HandleMessageErrorKind::SendMessage, e)
+                })?;
             }
             MessageContent::BroadcastOk { .. } => {
                 // Nothing to do here.
@@ -111,7 +122,9 @@ impl Node {
                         },
                     },
                 };
-                Self::send_message(reply)?;
+                Self::send_message(reply).map_err(|e| {
+                    HandleMessageError::with_source(HandleMessageErrorKind::SendMessage, e)
+                })?;
             }
             MessageContent::ReadOk { .. } => {
                 // Nothing to do here.
@@ -128,7 +141,9 @@ impl Node {
                         },
                     },
                 };
-                Self::send_message(reply)?;
+                Self::send_message(reply).map_err(|e| {
+                    HandleMessageError::with_source(HandleMessageErrorKind::SendMessage, e)
+                })?;
             }
             MessageContent::TopologyOk { .. } => {
                 // Nothing to do here.
@@ -138,23 +153,69 @@ impl Node {
     }
 
     /// Reads a message from standard input.
+    ///
     /// # Errors
     /// Returns an error if we cannot read from stdin or the raw input cannot be serialized.
-    fn read_message() -> Result<Message> {
+    fn read_message() -> Result<Message, ReadMessageError> {
         let mut buf = String::with_capacity(1024);
-        stdin().read_line(&mut buf)?;
-        let msg: Message = serde_json::from_str(&buf)?;
+        stdin()
+            .read_line(&mut buf)
+            .map_err(|e| ReadMessageError::with_source(ReadMessageErrorKind::StdInReadFail, e))?;
+        let msg: Message = serde_json::from_str(&buf)
+            .map_err(|e| ReadMessageError::with_source(ReadMessageErrorKind::Deserialization, e))?;
         Ok(msg)
     }
 
     /// Sends a message to standard output.
+    ///
     /// # Errors
     /// Returns an error if the message cannot be serialized or writing to stdout fails.
-    fn send_message(msg: Message) -> Result<()> {
-        let mut serialized_msg = serde_json::to_string(&msg)?;
+    fn send_message(msg: Message) -> Result<(), SendMessageError> {
+        let mut serialized_msg = serde_json::to_string(&msg)
+            .map_err(|e| SendMessageError::with_source(SendMessageErrorKind::Serialization, e))?;
         serialized_msg.push('\n');
         debug!("sending message {serialized_msg}");
-        stdout().write_all(serialized_msg.as_bytes())?;
+        stdout()
+            .write_all(serialized_msg.as_bytes())
+            .map_err(|e| SendMessageError::with_source(SendMessageErrorKind::StdOutWriteFail, e))?;
         Ok(())
     }
+}
+
+pub(crate) type RunError = InternalError<RunErrorKind>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+pub(crate) enum RunErrorKind {
+    #[error("cannot read message")]
+    ReadMessage,
+    #[error("cannot handle message")]
+    HandleMessage,
+}
+
+pub(crate) type HandleMessageError = InternalError<HandleMessageErrorKind>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+pub(crate) enum HandleMessageErrorKind {
+    #[error("cannot send message")]
+    SendMessage,
+}
+
+pub(crate) type ReadMessageError = InternalError<ReadMessageErrorKind>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+pub(crate) enum ReadMessageErrorKind {
+    #[error("cannot deserialize message")]
+    Deserialization,
+    #[error("cannot read message from stdin")]
+    StdInReadFail,
+}
+
+pub(crate) type SendMessageError = InternalError<SendMessageErrorKind>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+pub(crate) enum SendMessageErrorKind {
+    #[error("cannot serialize message")]
+    Serialization,
+    #[error("cannot write message to stdout")]
+    StdOutWriteFail,
 }

@@ -13,15 +13,6 @@ static MESSAGE_COUNTER: AtomicUsize = AtomicUsize::new(0);
 #[serde(transparent)]
 pub(crate) struct NodeId(String);
 
-impl NodeId {
-    pub(crate) fn new<S>(n: S) -> Self
-    where
-        S: ToString,
-    {
-        Self(n.to_string())
-    }
-}
-
 impl Display for NodeId {
     fn fmt(
         &self,
@@ -69,12 +60,6 @@ impl MessageId {
 #[serde(transparent)]
 pub(crate) struct BroadcastMessage(usize);
 
-impl BroadcastMessage {
-    pub(crate) fn new(msg: usize) -> Self {
-        Self(msg)
-    }
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 #[serde(transparent)]
 pub(crate) struct MessageSender(String);
@@ -83,12 +68,6 @@ pub(crate) struct MessageSender(String);
 #[serde(transparent)]
 pub(crate) struct MessageRecipient(String);
 
-impl MessageRecipient {
-    pub(crate) fn new(recipient: String) -> Self {
-        Self(recipient)
-    }
-}
-
 /// We want to turn a recipient into a (e.g. for a rely)
 impl From<MessageSender> for MessageRecipient {
     fn from(value: MessageSender) -> Self {
@@ -96,7 +75,6 @@ impl From<MessageSender> for MessageRecipient {
     }
 }
 
-///
 impl From<NodeId> for MessageSender {
     fn from(value: NodeId) -> Self {
         Self(value.0)
