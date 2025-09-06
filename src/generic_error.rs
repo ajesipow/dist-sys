@@ -11,6 +11,11 @@ pub(crate) struct InternalError<K> {
 }
 
 impl<K> InternalError<K> {
+    /// Create a new `InternalError` without a `source`.
+    pub fn new(kind: K) -> Self {
+        Self { kind, source: None }
+    }
+
     /// Create a new `InternalError` with a `source` to keep track of all underlying errors.
     pub fn with_source<E>(
         kind: K,

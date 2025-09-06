@@ -5,12 +5,13 @@ use tracing_subscriber::EnvFilter;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
-use crate::node::Node;
+use crate::node::UninitializedNode;
 
 mod generic_error;
 mod message;
 mod node;
 mod primitives;
+mod utils;
 
 fn setup_logging() -> WorkerGuard {
     let file = File::create("/Users/alexjesipow/coding/dist-sys/dist-sys.log")
@@ -31,5 +32,6 @@ fn setup_logging() -> WorkerGuard {
 
 fn main() {
     let _guard = setup_logging();
-    Node::new().run().unwrap();
+    let mut node = UninitializedNode::initialize().unwrap();
+    node.run().unwrap();
 }

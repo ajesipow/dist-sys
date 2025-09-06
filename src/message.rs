@@ -16,6 +16,88 @@ pub(crate) struct Message {
     pub body: MessageBody,
 }
 
+impl Message {
+    pub(crate) fn reply_init(
+        src: MessageSender,
+        dest: MessageRecipient,
+        in_reply_to: MessageId,
+    ) -> Message {
+        Message {
+            src,
+            dest,
+            body: MessageBody {
+                msg_id: MessageId::new(),
+                content: MessageContent::InitOk { in_reply_to },
+            },
+        }
+    }
+
+    pub(crate) fn reply_echo(
+        src: MessageSender,
+        dest: MessageRecipient,
+        in_reply_to: MessageId,
+        echo: String,
+    ) -> Message {
+        Message {
+            src,
+            dest,
+            body: MessageBody {
+                msg_id: MessageId::new(),
+                content: MessageContent::EchoOk { echo, in_reply_to },
+            },
+        }
+    }
+
+    pub(crate) fn reply_broadcast(
+        src: MessageSender,
+        dest: MessageRecipient,
+        in_reply_to: MessageId,
+    ) -> Message {
+        Message {
+            src,
+            dest,
+            body: MessageBody {
+                msg_id: MessageId::new(),
+                content: MessageContent::BroadcastOk { in_reply_to },
+            },
+        }
+    }
+
+    pub(crate) fn reply_read(
+        src: MessageSender,
+        dest: MessageRecipient,
+        in_reply_to: MessageId,
+        messages: Vec<BroadcastMessage>,
+    ) -> Message {
+        Message {
+            src,
+            dest,
+            body: MessageBody {
+                msg_id: MessageId::new(),
+                content: MessageContent::ReadOk {
+                    messages,
+                    in_reply_to,
+                },
+            },
+        }
+    }
+
+    pub(crate) fn reply_topology(
+        src: MessageSender,
+        dest: MessageRecipient,
+        in_reply_to: MessageId,
+    ) -> Message {
+        Message {
+            src,
+            dest,
+            body: MessageBody {
+                msg_id: MessageId::new(),
+                content: MessageContent::TopologyOk { in_reply_to },
+            },
+        }
+    }
+}
+
 #[derive(Debug, Serialize, Deserialize, Clone, Hash, Eq, PartialEq)]
 pub(crate) struct MessageBody {
     pub msg_id: MessageId,
@@ -35,9 +117,9 @@ pub(crate) enum MessageContent {
         in_reply_to: MessageId,
     },
     Init {
-        // The node ID for the receiver
+        /// The node ID for the receiver
         node_id: NodeId,
-        // All available node IDs
+        /// All available node IDs
         node_ids: Vec<NodeId>,
     },
     InitOk {
@@ -51,6 +133,7 @@ pub(crate) enum MessageContent {
     },
     Read,
     ReadOk {
+        /// All broadcast messages of the node
         messages: Vec<BroadcastMessage>,
         in_reply_to: MessageId,
     },
