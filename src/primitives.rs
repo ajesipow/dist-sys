@@ -87,6 +87,12 @@ impl From<NodeId> for MessageSender {
     }
 }
 
+impl From<MessageSender> for NodeId {
+    fn from(value: MessageSender) -> Self {
+        Self(value.0)
+    }
+}
+
 impl From<String> for MessageRecipient {
     fn from(value: String) -> Self {
         Self(value)

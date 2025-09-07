@@ -17,12 +17,12 @@ mod utils;
 
 fn setup_logging(node_id: &str) -> WorkerGuard {
     let file = File::create(format!(
-        "/Users/alexjesipow/coding/dist-sys/dist-sys-{}.log",
+        "./dist-sys-{}.log",
         node_id
     ))
     .expect("Could not create log file");
     let (non_blocking, guard) = tracing_appender::non_blocking(file);
-    let env_filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("debug"));
+    let env_filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
     tracing_subscriber::registry()
         .with(env_filter)
         .with(

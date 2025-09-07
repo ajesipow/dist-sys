@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -39,8 +40,12 @@ impl UninitializedNode {
         })?;
         Ok(Node {
             id: node_id,
-            node_ids,
-            broadcast_messages: Default::default(),
+            broadcast_messages: Arc::new(Mutex::new(
+                node_ids
+                    .into_iter()
+                    .map(|n| (n, Default::default()))
+                    .collect(),
+            )),
             message_sender,
         })
     }
@@ -62,8 +67,7 @@ pub(crate) enum InitializationErrorKind {
 /// An initialized `Node` in a distributed system
 pub(crate) struct Node {
     id: NodeId,
-    node_ids: Vec<NodeId>,
-    broadcast_messages: Arc<Mutex<HashSet<BroadcastMessage>>>,
+    broadcast_messages: Arc<Mutex<HashMap<NodeId, HashSet<BroadcastMessage>>>>,
     message_sender: Sender<Message>,
 }
 
@@ -78,7 +82,6 @@ impl Node {
         tokio::spawn(run_gossip(
             broadcast_messages,
             self.id.clone(),
-            self.node_ids.clone(),
             self.message_sender.clone(),
         ));
 
@@ -117,7 +120,8 @@ impl Node {
                 self.broadcast_messages
                     .lock()
                     .map_err(|_| HandleMessageError::new(HandleMessageErrorKind::MessagesLock))?
-                    .insert(message);
+                    .get_mut(&self.id)
+                    .map(|set| set.insert(message));
                 let reply = Message::reply_broadcast(dest.into(), src.into(), body.msg_id);
                 self.message_sender.send(reply).await.map_err(|e| {
                     HandleMessageError::with_source(HandleMessageErrorKind::SendMessage, e)
@@ -131,6 +135,10 @@ impl Node {
                     self.broadcast_messages
                         .lock()
                         .map_err(|_| HandleMessageError::new(HandleMessageErrorKind::MessagesLock))?
+                        .get(&self.id)
+                        .ok_or(HandleMessageError::new(
+                            HandleMessageErrorKind::NodeNotFoundInMessageMap,
+                        ))?
                         .clone()
                         .into_iter()
                         .collect(),
@@ -145,11 +153,21 @@ impl Node {
                     HandleMessageError::with_source(HandleMessageErrorKind::SendMessage, e)
                 })?;
             }
-            MessageContent::Gossip { messages } => self
-                .broadcast_messages
-                .lock()
-                .map_err(|_| HandleMessageError::new(HandleMessageErrorKind::MessagesLock))?
-                .extend(messages),
+            MessageContent::Gossip { messages } => {
+                // We extend the broadcast messages for our own node, but also for the sender node,
+                // so that we do not send the same messages to that node again.
+                let mut lock = self
+                    .broadcast_messages
+                    .lock()
+                    .map_err(|_| HandleMessageError::new(HandleMessageErrorKind::MessagesLock))?;
+                lock.get_mut(&self.id)
+                    .ok_or(HandleMessageError::new(
+                        HandleMessageErrorKind::NodeNotFoundInMessageMap,
+                    ))?
+                    .extend(messages.clone());
+                lock.entry(src.into()).or_default().extend(messages);
+                drop(lock);
+            }
             _ => {
                 // Nothing to do here.
             }
@@ -172,6 +190,8 @@ pub(crate) type HandleMessageError = InternalError<HandleMessageErrorKind>;
 pub(crate) enum HandleMessageErrorKind {
     #[error("unexpected message {0:?}")]
     UnexpectedMessage(MessageContent),
+    #[error("currnet node not found in message map")]
+    NodeNotFoundInMessageMap,
     #[error("cannot send message")]
     SendMessage,
     #[error("cannot get broadcast messages lock")]
