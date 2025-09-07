@@ -4,6 +4,9 @@ use tokio::io::AsyncWriteExt;
 use tokio::io::BufReader;
 use tokio::io::stdin;
 use tokio::io::stdout;
+use tokio::sync::mpsc::Receiver;
+use tracing::debug;
+use tracing_log_error::log_error;
 
 use crate::generic_error::InternalError;
 use crate::message::Message;
@@ -19,32 +22,45 @@ pub(crate) async fn read_message() -> Result<Message, ReadMessageError> {
         .read_line(&mut buf)
         .await
         .map_err(|e| ReadMessageError::with_source(ReadMessageErrorKind::StdInReadFail, e))?;
-    let msg: Message = serde_json::from_str(&buf)
-        .map_err(|e| ReadMessageError::with_source(ReadMessageErrorKind::Deserialization, e))?;
+    debug!("received msg: {:?}", buf);
+    let msg: Message = serde_json::from_str(&buf).map_err(|e| {
+        ReadMessageError::with_source(ReadMessageErrorKind::Deserialization(buf), e)
+    })?;
     Ok(msg)
+}
+
+pub(crate) async fn run_sender(mut rx: Receiver<Message>) {
+    while let Some(msg) = rx.recv().await {
+        let _ = send_message(msg).await;
+    }
 }
 
 /// Sends a message to standard output.
 ///
 /// # Errors
 /// Returns an error if the message cannot be serialized or writing to stdout fails.
-pub(crate) async fn send_message(msg: Message) -> Result<(), SendMessageError> {
+async fn send_message(msg: Message) -> Result<(), SendMessageError> {
     let mut serialized_msg = serde_json::to_string(&msg)
         .map_err(|e| SendMessageError::with_source(SendMessageErrorKind::Serialization, e))?;
     serialized_msg.push('\n');
-    stdout()
+    debug!("sending msg: {:?}", serialized_msg);
+    let mut stdout = stdout();
+    stdout
         .write_all(serialized_msg.as_bytes())
         .await
-        .map_err(|e| SendMessageError::with_source(SendMessageErrorKind::StdOutWriteFail, e))?;
+        .map_err(|e| {
+            log_error!(e);
+            SendMessageError::with_source(SendMessageErrorKind::StdOutWriteFail, e)
+        })?;
     Ok(())
 }
 
 pub(crate) type ReadMessageError = InternalError<ReadMessageErrorKind>;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub(crate) enum ReadMessageErrorKind {
-    #[error("cannot deserialize message")]
-    Deserialization,
+    #[error("cannot deserialize message: {0}")]
+    Deserialization(String),
     #[error("cannot read message from stdin")]
     StdInReadFail,
 }

@@ -96,6 +96,21 @@ impl Message {
             },
         }
     }
+
+    pub(crate) fn gossip(
+        src: MessageSender,
+        dest: MessageRecipient,
+        messages: Vec<BroadcastMessage>,
+    ) -> Message {
+        Message {
+            src,
+            dest,
+            body: MessageBody {
+                msg_id: MessageId::new(),
+                content: MessageContent::Gossip { messages },
+            },
+        }
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, Hash, Eq, PartialEq)]
@@ -142,5 +157,8 @@ pub(crate) enum MessageContent {
     },
     TopologyOk {
         in_reply_to: MessageId,
+    },
+    Gossip {
+        messages: Vec<BroadcastMessage>,
     },
 }

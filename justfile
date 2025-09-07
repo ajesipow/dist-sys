@@ -46,6 +46,12 @@ test-broadcast-3b: build
 test-broadcast-3c: build
     ./maelstrom/maelstrom test -w broadcast --bin ./target/debug/dist-sys --node-count 5 --time-limit 20 --rate 10 --nemesis partition
 
+test-broadcast-3d: build
+    ./maelstrom/maelstrom test -w broadcast --bin ./target/debug/dist-sys --node-count 25 --time-limit 20 --rate 100 --latency 100
+
+test-broadcast-3d-correct: build
+    ./maelstrom/maelstrom test -w broadcast --bin ./target/debug/dist-sys --node-count 25 --time-limit 20 --rate 100 --latency 100 --nemesis partition
+
 test: test-echo test-broadcast-3a test-broadcast-3b test-broadcast-3c
 
 # Installs/updates the nightly rustfmt installation
